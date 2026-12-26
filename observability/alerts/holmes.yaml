@@ -1,0 +1,39 @@
+apiVersion: 1
+groups:
+  - name: holmes
+    interval: 1m
+    rules:
+      - uid: orders-failing
+        title: Orders failing
+        condition: C
+        for: 2m
+        noDataState: OK
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (sum(rate(traces_spanmetrics_calls_total{k8s_namespace_name="${NAMESPACE}", service="checkout",
+                  span_kind="SPAN_KIND_SERVER", span_name="oteldemo.CheckoutService/PlaceOrder", status_code="STATUS_CODE_ERROR"}[5m])) or vector(0))
+                /
+                sum(rate(traces_spanmetrics_calls_total{k8s_namespace_name="${NAMESPACE}", service="checkout",
+                  span_kind="SPAN_KIND_SERVER", span_name="oteldemo.CheckoutService/PlaceOrder"}[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+        labels:
+          severity: warning
+          holmes: investigate
+        annotations:
+          summary: Orders failing in ${NAMESPACE}
+          description: "{{ humanizePercentage $values.A.Value }} of PlaceOrder calls fail (5m)."
+        notification_settings:
+          receiver: platform-alertmanager
